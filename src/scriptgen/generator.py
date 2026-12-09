@@ -5,6 +5,10 @@ from dataclasses import dataclass
 
 SCRIPT_TYPES = ("video", "podcast", "ad")
 
+# Prompts that start like a question are turned into an action phrase,
+# so "How to build a morning routine" becomes "build a morning routine".
+_ACTION_PREFIXES = ("how to ", "how do i ", "how do you ", "how can i ", "how can you ")
+
 
 @dataclass(frozen=True)
 class Script:
@@ -14,6 +18,31 @@ class Script:
     hook: str
     body: tuple[str, str, str]
     cta: str
+
+
+def _topic_forms(prompt: str) -> tuple[str, str, str]:
+    """Return the topic in the three forms the templates need.
+
+    title:  original casing, first letter capitalised, for headings.
+    about:  lower-cased, for use after "about" or "exploring".
+    action: a verb phrase, for use after "want to" or "ready to".
+    """
+    topic = prompt.strip().rstrip(".!? ").strip()
+    if not topic:
+        raise ValueError("prompt must not be empty")
+
+    title = topic[0].upper() + topic[1:]
+    about = topic.lower()
+
+    action = None
+    for prefix in _ACTION_PREFIXES:
+        if about.startswith(prefix):
+            action = about[len(prefix):].strip()
+            break
+    if not action:
+        action = f"get started with {about}"
+
+    return title, about, action
 
 
 def generate_script(prompt: str, script_type: str) -> Script:
@@ -26,44 +55,43 @@ def generate_script(prompt: str, script_type: str) -> Script:
     Raises:
         ValueError: If the prompt is blank or the script type is unsupported.
     """
-    topic = prompt.strip()
-    if not topic:
-        raise ValueError("prompt must not be empty")
+    title, about, action = _topic_forms(prompt)
     if script_type not in SCRIPT_TYPES:
         supported = ", ".join(SCRIPT_TYPES)
         raise ValueError(f"unsupported script type {script_type!r}; choose from: {supported}")
 
-    topic = topic.rstrip(".!? ")
+    action_title = action[0].upper() + action[1:]
+
     templates = {
         "video": {
-            "title": f"{topic}: A Quick Video Guide",
-            "hook": f"Want to know how to approach {topic.lower()}? Start here.",
+            "title": f"{title}: A Quick Video Guide",
+            "hook": f"Want to {action}? Here's where to start.",
             "body": (
-                f"Set a clear goal for {topic.lower()} and keep the first step manageable.",
-                "Choose one practical action and make time to try it today.",
-                "Notice what works, adjust your approach, and build on your progress.",
+                f"Pick one clear reason you want to {action}, and write it down.",
+                "Take the smallest step you can finish today, and keep it simple.",
+                "After a week, review what worked, adjust, and repeat.",
             ),
-            "cta": "Try the first step today, and share what works for you.",
+            "cta": "Try step one today, and share how it goes in the comments.",
         },
         "podcast": {
-            "title": f"Let's Talk About {topic}",
-            "hook": f"Today, we're exploring {topic.lower()} and the small choices that can make a difference.",
+            "title": f"Let's Talk About {title}",
+            "hook": f"Today we're exploring {about}, and the small choices that make the biggest difference.",
             "body": (
-                f"First, define what {topic.lower()} means for you and what you hope to achieve.",
-                "Next, consider a realistic action you can repeat in your everyday routine.",
-                "Finally, reflect on the results and refine your plan as you learn.",
+                f"First, what does it actually mean to {action}, and what usually gets in the way?",
+                "Next, one realistic habit you can repeat without overhauling your whole day.",
+                "Finally, how to notice progress early and keep going when motivation dips.",
             ),
-            "cta": "Think about one idea from today's conversation and put it into practice.",
+            "cta": "Pick one idea from this episode and try it before the next one.",
         },
         "ad": {
-            "title": f"Make {topic} Work for You",
-            "hook": f"Ready for a simpler way to think about {topic.lower()}?",
+            "title": f"A Simpler Way to {action_title}",
+            "hook": f"Ready to {action} without the overwhelm?",
             "body": (
-                f"Bring your focus to {topic.lower()} with a clear, achievable first step.",
-                "Keep your approach practical and make it fit your day.",
-                "Stay consistent, track your progress, and celebrate each improvement.",
+                f"One clear first step, so you can {action} starting today.",
+                "A practical plan that fits into your real schedule.",
+                "Simple progress tracking, so every small win counts.",
             ),
-            "cta": "Get started today and take your next step with confidence.",
+            "cta": "Get started today. Your first step is waiting.",
         },
     }
     content = templates[script_type]
